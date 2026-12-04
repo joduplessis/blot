@@ -10,6 +10,12 @@ export const isCalendarNote = (id: string) => id === CALENDAR_NOTE_ID || id.star
 
 const attribute = (item: Element, name: string) => item.attrs.find((attr) => attr.name === name)?.value
 
+export const isTaskChecked = (item: HtmlNode) => {
+    const checked = 'tagName' in item ? attribute(item, 'data-checked') : undefined
+
+    return checked === '' || checked === 'true'
+}
+
 export const taskItems = (root: HtmlNode) => {
     const items: Element[] = []
     const visit = (node: HtmlNode) => {
@@ -51,8 +57,7 @@ export const countChecklist = (body: string) => {
     let checklistChecked = 0
 
     items.forEach((item, index) => {
-        const checked = attribute(item, 'data-checked')
-        if (checked === '' || checked === 'true') {
+        if (isTaskChecked(item)) {
             checklistChecked++
             return
         }

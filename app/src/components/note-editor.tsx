@@ -1,4 +1,18 @@
-import { Button, ButtonGroup, Flexer, IconLib, Input, Text, Tooltip, View } from '@fold-ui/core'
+import {
+    Button,
+    ButtonGroup,
+    Flexer,
+    IconLib,
+    Input,
+    Menu,
+    MenuItem,
+    Popover,
+    Portal,
+    Text,
+    Tooltip,
+    View,
+    useVisibility,
+} from '@fold-ui/core'
 import { useState, type CSSProperties } from 'react'
 import { hasNoteFiles } from '@/helpers/note-files'
 import { useAppStore } from '@/store/app'
@@ -13,6 +27,7 @@ export const NoteEditor = ({ note }: { note: Note }) => {
     const focusMode = useAppStore((state) => state.focusMode)
     const readingFontSize = useAppStore((state) => state.readingFontSize)
     const actions = useAppStore((state) => state.actions)
+    const downloadMenu = useVisibility()
     const [confirmDelete, setConfirmDelete] = useState(false)
     const [formattingTarget, setFormattingTarget] = useState<HTMLDivElement | null>(null)
     const [uploadTarget, setUploadTarget] = useState<HTMLDivElement | null>(null)
@@ -139,12 +154,50 @@ export const NoteEditor = ({ note }: { note: Note }) => {
                                 <IconLib icon="pin" />
                             </NoteButton>
                         </ButtonGroup>
-                        <NoteButton
-                            aria-label="Move note to Trash"
-                            tooltipAnchor="bottom-right"
-                            onClick={trash}>
-                            <IconLib icon="trash" />
-                        </NoteButton>
+                        <ButtonGroup
+                            role="group"
+                            aria-label="Download or delete note">
+                            {!note.encrypted && (
+                                <Popover
+                                    portal={Portal}
+                                    border="none"
+                                    width="fit-content"
+                                    preferredHorizontalAnchor="right"
+                                    isVisible={downloadMenu.visible}
+                                    onDismiss={downloadMenu.hide}
+                                    content={
+                                        <Menu
+                                            width={144}
+                                            aria-label="Download note as">
+                                            {(['md', 'html'] as const).map((format) => (
+                                                <MenuItem
+                                                    key={format}
+                                                    onClick={() => {
+                                                        downloadMenu.hide()
+                                                        actions.downloadNote(note.id, format).catch(actions.setError)
+                                                    }}>
+                                                    {format === 'md' ? 'Markdown' : 'HTML'}
+                                                </MenuItem>
+                                            ))}
+                                        </Menu>
+                                    }>
+                                    <NoteButton
+                                        aria-label="Download note"
+                                        aria-haspopup="menu"
+                                        aria-expanded={downloadMenu.visible}
+                                        active={downloadMenu.visible}
+                                        onClick={downloadMenu.toggle}>
+                                        <IconLib icon="download" />
+                                    </NoteButton>
+                                </Popover>
+                            )}
+                            <NoteButton
+                                aria-label="Move note to Trash"
+                                tooltipAnchor="bottom-right"
+                                onClick={trash}>
+                                <IconLib icon="trash" />
+                            </NoteButton>
+                        </ButtonGroup>
                     </>
                 )}
             </View>

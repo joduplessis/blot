@@ -353,6 +353,16 @@ export class NotesService {
         }
     }
 
+    noteForDownload(id: string): Pick<Note, 'title' | 'body'> {
+        const row = this.db
+            .prepare('SELECT title, body, encrypted IS NOT NULL AS protected FROM notes WHERE id = ?')
+            .get(id)
+        if (!row) throw new Error('This note no longer exists.')
+        if (row.protected) throw new Error('Remove the lock from this note before downloading it.')
+
+        return { title: String(row.title), body: String(row.body) }
+    }
+
     private getNote(id: string): Note {
         const row = this.db.prepare('SELECT * FROM notes WHERE id = ?').get(id)
         if (!row) throw new Error('This note no longer exists.')

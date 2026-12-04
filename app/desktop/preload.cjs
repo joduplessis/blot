@@ -13,6 +13,7 @@ const methods = [
     'saveTag',
     'deleteTag',
     'backup',
+    'downloadNote',
     'exportMarkdown',
     'importMarkdown',
     'importImage',

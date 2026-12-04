@@ -41,6 +41,7 @@ export type SyncStatus = {
     waiting: number
 }
 export type SyncResult = { status: SyncStatus; snapshot?: Snapshot }
+export type NoteDownloadFormat = 'md' | 'html'
 export type MarkdownExport = { count: number; directory: string }
 export type MarkdownImport = { count: number; snapshot: Snapshot; missingImages: string[] }
 export type NotesAPI = {
@@ -51,6 +52,7 @@ export type NotesAPI = {
     lock(): Promise<Snapshot>
     setNoteEncrypted(id: string, encrypted: boolean): Promise<Snapshot>
     onLockRequest(callback: () => void): () => void
+    downloadNote(id: string, format: NoteDownloadFormat): Promise<void>
     exportMarkdown(): Promise<MarkdownExport | null>
     importMarkdown(): Promise<MarkdownImport | null>
     importImage(data: Uint8Array, noteId: string): Promise<string>

@@ -14,7 +14,7 @@ const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { NotesService } = require('./dist/notes.service.cjs')
 const { FolderSyncService } = require('./dist/folder-sync.service.cjs')
-const { MarkdownService } = require('./dist/markdown.service.cjs')
+const { MarkdownService, noteFilename } = require('./dist/markdown.service.cjs')
 
 const development =
     process.env.BLOT_DEV === '1' ||
@@ -181,6 +181,20 @@ if (!app.requestSingleInstanceLock()) {
                 const file = await service.files.attachmentCopy(source, name)
                 const error = await shell.openPath(file)
                 if (error) throw new Error(error)
+            }
+            handlers.downloadNote = async (id, format) => {
+                if (format !== 'md' && format !== 'html') throw new Error('Choose Markdown or HTML.')
+
+                const note = service.noteForDownload(id)
+                const name = format === 'md' ? 'Markdown' : 'HTML'
+                const result = await dialog.showSaveDialog(mainWindow, {
+                    title: `Download note as ${name}`,
+                    defaultPath: path.join(app.getPath('downloads'), noteFilename(note.title) + '.' + format),
+                    filters: [{ name, extensions: [format] }],
+                })
+                if (result.canceled) return
+
+                await markdown.download(note, format, result.filePath)
             }
             handlers.exportMarkdown = async () => {
                 const result = await dialog.showOpenDialog(mainWindow, {

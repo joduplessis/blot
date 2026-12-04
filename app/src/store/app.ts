@@ -5,6 +5,7 @@ import type {
     PrivacyState,
     Note,
     NoteChanges,
+    NoteDownloadFormat,
     Tag,
     Snapshot,
     SyncStatus,
@@ -83,6 +84,7 @@ type AppState = {
         sync(): Promise<void>
         chooseSyncFolder(): Promise<void>
         disconnectSync(): Promise<void>
+        downloadNote(id: string, format: NoteDownloadFormat): Promise<void>
         exportMarkdown(): Promise<MarkdownExport | null>
         importMarkdown(): Promise<Omit<MarkdownImport, 'snapshot'> | null>
         select(id: string, options?: { toggle?: boolean; range?: boolean; visibleIds?: string[] }): void
@@ -287,6 +289,10 @@ export const useAppStore = create<AppState>((set, get) => {
             disconnectSync: async () => {
                 if (syncing) await syncing
                 set({ sync: await notesAPI().disconnectSync() })
+            },
+            downloadNote: async (id, format) => {
+                await get().actions.flush()
+                await notesAPI().downloadNote(id, format)
             },
             exportMarkdown: async () => {
                 if (!window.blot?.exportMarkdown) throw new Error('Restart Blot to enable Markdown export.')

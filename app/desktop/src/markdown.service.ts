@@ -1,14 +1,16 @@
-import { isCalendarNote } from '../../src/helpers/checklist'
-import { mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { isCalendarNote, isTaskChecked } from '../../src/helpers/checklist'
+import { randomUUID } from 'node:crypto'
+import { mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { Marked } from 'marked'
 import { parseFragment, type DefaultTreeAdapterMap } from 'parse5'
 import { bodyText, escapeHtml } from '../../src/helpers/hashtags'
 import { attachmentFile, attachmentFilePattern, documentFiles, imageFile } from '../../src/helpers/note-files'
-import type { MarkdownImport, Note } from '../../src/types'
+import type { MarkdownImport, Note, NoteDownloadFormat } from '../../src/types'
 import type { NotesService } from './notes.service'
 
 type HtmlNode = DefaultTreeAdapterMap['node']
+type ExportNote = Pick<Note, 'title' | 'body'>
 
 const attribute = (node: HtmlNode | undefined, name: string) =>
     node && 'attrs' in node ? node.attrs.find((attr) => attr.name === name)?.value || '' : ''
@@ -24,8 +26,10 @@ const escapeMarkdown = (text: string) =>
         .replace(/^(\s*)(#{1,6}|[-+])(?=\s)/gm, '$1\\$2')
         .replace(/^(\s*\d+)([.)])(?=\s)/gm, '$1\\$2')
 const markdownUrl = (url: string) => url.replace(/[\s()<>]/g, (character) => encodeURIComponent(character))
+const fileUrl = (folder: string, file: string) =>
+    encodeURIComponent(folder).replace(/\(/g, '%28').replace(/\)/g, '%29') + '/' + file
 
-const noteMarkdown = (note: Pick<Note, 'title' | 'body'>, fileFolder: string) => {
+const noteMarkdown = (note: ExportNote, fileFolder: string) => {
     const render = (node: HtmlNode): string => {
         if ('value' in node) return escapeMarkdown(node.value.replace(/\s+/g, ' '))
         if (!('childNodes' in node)) return ''
@@ -48,7 +52,7 @@ const noteMarkdown = (note: Pick<Note, 'title' | 'body'>, fileFolder: string) =>
         if (name === 'img') {
             const source = attribute(node, 'src')
             const file = imageFile(source)
-            const url = file ? `${encodeURIComponent(fileFolder)}/${file}` : markdownUrl(source)
+            const url = file ? fileUrl(fileFolder, file) : markdownUrl(source)
 
             return `\n\n![${escapeMarkdown(attribute(node, 'alt'))}](${url})\n\n`
         }
@@ -57,11 +61,7 @@ const noteMarkdown = (note: Pick<Note, 'title' | 'body'>, fileFolder: string) =>
             const items = node.childNodes.filter((child) => 'tagName' in child && child.tagName === 'li')
             const lines = items.map((item) => {
                 const task = attribute(item, 'data-type') === 'taskItem'
-                const marker = task
-                    ? `- [${attribute(item, 'data-checked') === 'true' ? 'x' : ' '}] `
-                    : name === 'ol'
-                    ? `${index++}. `
-                    : '* '
+                const marker = task ? `- [${isTaskChecked(item) ? 'x' : ' '}] ` : name === 'ol' ? `${index++}. ` : '* '
                 const content = render(item).trim()
 
                 return marker + content.replace(/\n/g, '\n' + ' '.repeat(task ? 2 : marker.length))
@@ -85,7 +85,7 @@ const noteMarkdown = (note: Pick<Note, 'title' | 'body'>, fileFolder: string) =>
         if (name === 'a') {
             const href = attribute(node, 'href')
             const file = attachmentFile(href)
-            const url = file ? `${encodeURIComponent(fileFolder)}/${file}` : markdownUrl(href)
+            const url = file ? fileUrl(fileFolder, file) : markdownUrl(href)
 
             return `[${content}](${url})`
         }
@@ -100,7 +100,56 @@ const noteMarkdown = (note: Pick<Note, 'title' | 'body'>, fileFolder: string) =>
     return `# ${escapeMarkdown(note.title.replace(/[\r\n]+/g, ' ') || 'Untitled note')}\n\n${body}\n`
 }
 
-const filename = (title: string) => {
+const noteHtml = (note: ExportNote, folder: string) => {
+    const render = (node: HtmlNode): string => {
+        if ('value' in node) return escapeHtml(node.value)
+        if (!('childNodes' in node)) return ''
+        if (!('tagName' in node)) return node.childNodes.map(render).join('')
+
+        const name = node.tagName
+        if (['label', 'input', 'script', 'style'].includes(name)) return ''
+        if (name === 'br' || name === 'hr') return `<${name}>`
+        if (name === 'img') {
+            const src = attribute(node, 'src')
+            const file = imageFile(src)
+            const alt = escapeHtml(attribute(node, 'alt'))
+            if (!file && !/^https?:\/\//i.test(src)) return alt
+
+            return `<img src="${escapeHtml(file ? fileUrl(folder, file) : src)}" alt="${alt}">`
+        }
+
+        const content = node.childNodes.map(render).join('')
+        if (name === 'a') {
+            const href = attribute(node, 'href')
+            const file = attachmentFile(href)
+            if (file)
+                return `<a href="${fileUrl(folder, file)}" download="${escapeHtml(textContent(node))}">${content}</a>`
+            if (!/^(?:https?:|mailto:)/i.test(href)) return content
+
+            return `<a href="${escapeHtml(href)}">${content}</a>`
+        }
+        if (name === 'li' && attribute(node, 'data-type') === 'taskItem') {
+            const checked = isTaskChecked(node) ? ' checked' : ''
+
+            return `<li><input type="checkbox" disabled${checked}>${content}</li>`
+        }
+        if (name === 'ol' && attribute(node, 'start'))
+            return `<ol start="${escapeHtml(attribute(node, 'start'))}">${content}</ol>`
+        if (!/^(p|div|h[1-6]|blockquote|pre|code|strong|b|em|i|u|s|del|mark|ul|ol|li)$/.test(name)) return content
+
+        const align = attribute(node, 'style').match(/(?:^|;)\s*text-align:\s*(left|right|center|justify)\s*(?:;|$)/i)
+        const style = align ? ` style="text-align: ${align[1]}"` : ''
+
+        return `<${name}${style}>${content}</${name}>`
+    }
+    const title = escapeHtml(note.title || 'Untitled note')
+
+    return `<!doctype html>
+<html><head><meta charset="utf-8"><title>${title}</title></head>
+<body><h1>${title}</h1>${render(parseFragment(note.body))}</body></html>\n`
+}
+
+export const noteFilename = (title: string) => {
     const name =
         Array.from(title.normalize('NFC').replace(/[<>:"/\\|?*\x00-\x1f]/g, '-'))
             .slice(0, 60)
@@ -110,29 +159,56 @@ const filename = (title: string) => {
     return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name) ? '_' + name : name
 }
 
+const createDirectory = async (parent: string, base: string) => {
+    let directory = path.join(parent, base)
+
+    for (let suffix = 2; ; suffix++) {
+        try {
+            await mkdir(directory)
+            return directory
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+            directory = path.join(parent, `${base} (${suffix})`)
+        }
+    }
+}
+
 export class MarkdownService {
     constructor(private notes: NotesService) {}
 
+    async download(note: ExportNote, format: NoteDownloadFormat, destination: string) {
+        const parent = path.dirname(destination)
+        const files = documentFiles(note.body)
+        const temporary = path.join(parent, '.' + randomUUID() + '.tmp')
+        let directory = ''
+
+        try {
+            if (files.length) {
+                directory = await createDirectory(parent, path.parse(destination).name + '.files')
+                await this.notes.files.backup(files, directory)
+            }
+
+            const folder = path.basename(directory)
+            const content = format === 'md' ? noteMarkdown(note, folder) : noteHtml(note, folder)
+            await writeFile(temporary, content, { flag: 'wx' })
+            await rename(temporary, destination)
+        } catch (error) {
+            if (directory) await rm(directory, { recursive: true, force: true })
+            throw error
+        } finally {
+            await rm(temporary, { force: true })
+        }
+    }
+
     async export(parent: string) {
         const notes = this.notes.snapshot().notes.filter((note) => !note.encrypted && !isCalendarNote(note.id))
-        const base = `Blot-notes-${new Date().toISOString().slice(0, 10)}`
-        let directory = path.join(parent, base)
-
-        for (let suffix = 2; ; suffix++) {
-            try {
-                await mkdir(directory)
-                break
-            } catch (error) {
-                if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
-                directory = path.join(parent, `${base} (${suffix})`)
-            }
-        }
+        const directory = await createDirectory(parent, `Blot-notes-${new Date().toISOString().slice(0, 10)}`)
 
         try {
             const used = new Set(['trash'])
 
             for (const note of notes) {
-                const base = filename(note.title)
+                const base = noteFilename(note.title)
                 let name = base
                 for (let suffix = 2; used.has(name.toLowerCase()) || used.has(name.toLowerCase() + '.md'); suffix++)
                     name = `${base} (${suffix})`
