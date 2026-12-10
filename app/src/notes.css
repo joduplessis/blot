@@ -126,7 +126,8 @@ body,
     border-radius: var(--f-radius-sm);
     outline: 2px solid transparent;
 }
-.blot-editor .tiptap img.ProseMirror-selectednode {
+.blot-editor .tiptap img.ProseMirror-selectednode,
+.blot-editor .tiptap img.is-image-selected {
     outline-color: var(--f-color-accent);
 }
 .note-scroll {

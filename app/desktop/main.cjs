@@ -1,6 +1,8 @@
 const {
     app,
     BrowserWindow,
+    clipboard,
+    ClipboardItem,
     ipcMain,
     protocol,
     net,
@@ -9,6 +11,7 @@ const {
     Menu,
     powerMonitor,
     nativeTheme,
+    nativeImage,
 } = require('electron')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
@@ -243,6 +246,33 @@ if (!app.requestSingleInstanceLock()) {
                     return handler(...args)
                 })
             }
+            ipcMain.on('blot:clipboard-images', async (event, files) => {
+                try {
+                    event.returnValue = trusted(event) ? await service.files.clipboardImages(files) : {}
+                } catch {
+                    event.returnValue = {}
+                }
+            })
+            ipcMain.on('blot:copy-image-files', async (event, images) => {
+                try {
+                    if (!trusted(event)) throw new Error('Untrusted application window.')
+
+                    const files = await Promise.all(
+                        images.map(({ file, name }) => service.files.clipboardImageCopy(file, name))
+                    )
+                    const formats = { 'text/uri-list': files.map((file) => pathToFileURL(file).href).join('\r\n') }
+
+                    if (files.length === 1) {
+                        const image = nativeImage.createFromPath(files[0])
+                        if (!image.isEmpty()) formats['image/png'] = new Blob([image.toPNG()], { type: 'image/png' })
+                    }
+
+                    await clipboard.write([new ClipboardItem(formats)])
+                    event.returnValue = null
+                } catch (error) {
+                    event.returnValue = error.message
+                }
+            })
             ipcMain.on('blot:close-ready', (event, saved) => {
                 if (!trusted(event) || !closeRequested) return
                 closeRequested = false

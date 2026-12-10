@@ -30,6 +30,20 @@ export class NoteFilesService {
         return this.filePath(file)
     }
 
+    async clipboardImages(files: string[]) {
+        const images: Record<string, string> = {}
+
+        for (const file of files) {
+            const data = await readFile(this.imagePath(file), 'base64').catch(() => null)
+            if (!data) continue
+
+            const type = path.extname(file).slice(1)
+            images[imageSource(file)] = `data:image/${type === 'jpg' ? 'jpeg' : type};base64,${data}`
+        }
+
+        return images
+    }
+
     private identify(data: Uint8Array, attachmentSuffix?: string) {
         if (!(data instanceof Uint8Array) || data.length > 25 * 1024 * 1024)
             throw new Error('Choose a file of 25 MB or less.')
@@ -76,7 +90,24 @@ export class NoteFilesService {
         const file = attachmentFile(source)
         if (!file) throw new Error('Invalid attachment reference.')
 
-        // Open a working copy so external editors cannot change a note or its history.
+        return this.workingCopy(file, name)
+    }
+
+    async clipboardImageCopy(file: string, name: string) {
+        if (!imageFilePattern.test(file)) throw new Error('Invalid image reference.')
+
+        const extension = path.extname(file)
+        const suffix = path
+            .extname(name)
+            .toLowerCase()
+            .replace(/^\.jpeg$/, '.jpg')
+        const filename = suffix === extension ? name : (name || 'Image') + extension
+
+        return this.workingCopy(file, filename)
+    }
+
+    // Give external apps a working copy so they cannot change a note or its history.
+    private async workingCopy(file: string, name: string) {
         const safeName = name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[.\s]+$/g, '')
         const filename = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(safeName) ? '_' + safeName : safeName
         const directory = await mkdtemp(path.join(tmpdir(), 'blot-'))

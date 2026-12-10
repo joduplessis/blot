@@ -56,6 +56,8 @@ export type NotesAPI = {
     exportMarkdown(): Promise<MarkdownExport | null>
     importMarkdown(): Promise<MarkdownImport | null>
     importImage(data: Uint8Array, noteId: string): Promise<string>
+    clipboardImages(files: string[]): Record<string, string>
+    copyImageFiles(images: { file: string; name: string }[]): string | null
     importAttachment(data: Uint8Array, noteId: string, name: string): Promise<string>
     openAttachment(source: string, name: string): Promise<void>
     syncStatus(): Promise<SyncStatus>

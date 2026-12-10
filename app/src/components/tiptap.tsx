@@ -19,7 +19,7 @@ import { Hashtags } from './hashtag-extension'
 import { bodyText } from '@/helpers/hashtags'
 import { NoteButton } from './note-button'
 import { NoteAttachment } from './attachment-extension'
-import { NoteImage } from './image-extension'
+import { copyWithImages, NoteImage } from './image-extension'
 import { readSchedule } from '@/helpers/task-schedule'
 import { AnchoredPopover } from './common/anchored-popover'
 import { DateSelect } from './common/date-select'
@@ -228,6 +228,7 @@ export const Tiptap = ({
                 'spellcheck': 'true',
             },
             handleDOMEvents: {
+                copy: copyWithImages,
                 click: (_view, event) => {
                     const anchor = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[href]')
                     if (!anchor || event.button !== 0) return false
@@ -240,10 +241,15 @@ export const Tiptap = ({
                 },
             },
             transformPastedHTML: (html) => {
-                if (!html.includes('data-schedule')) return html
+                if (!html.includes('data-schedule') && !html.includes('data-blot-src')) return html
 
                 const template = document.createElement('template')
                 template.innerHTML = html
+                for (const image of template.content.querySelectorAll<HTMLImageElement>('img[data-blot-src]')) {
+                    image.src = image.dataset.blotSrc
+                    image.removeAttribute('data-blot-src')
+                }
+
                 for (const item of template.content.querySelectorAll('li[data-schedule]')) {
                     const schedule = readSchedule(item.getAttribute('data-schedule'))
                     if (schedule)

@@ -30,6 +30,10 @@ const api = Object.fromEntries(
     methods.map((method) => [method, (...args) => ipcRenderer.invoke('blot:' + method, ...args)])
 )
 
+// The native copy event can only populate its clipboard before the handler returns.
+api.clipboardImages = (files) => ipcRenderer.sendSync('blot:clipboard-images', files)
+api.copyImageFiles = (images) => ipcRenderer.sendSync('blot:copy-image-files', images)
+
 api.onBeforeClose = (callback) => {
     const listener = async () => {
         try {
