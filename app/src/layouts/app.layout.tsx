@@ -89,7 +89,7 @@ export const AppLayout = () => {
                 {!focusMode && <Nav />}
                 <Main
                     column
-                    p="var(--frame-padding) var(--frame-padding) var(--frame-padding) 0"
+                    p={calendar ? 'var(--frame-padding) var(--frame-padding) var(--frame-padding) 0' : 0}
                     alignItems="stretch"
                     justifyContent="flex-start">
                     {error && (

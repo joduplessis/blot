@@ -47,17 +47,17 @@ body,
     -webkit-app-region: no-drag;
 }
 .f-main,
-.frame,
+.notes-frame,
 .note-editor-pane {
     min-width: 0;
     min-height: 0;
 }
 .notes-frame {
     width: 100%;
-    min-width: 0;
+    overflow: hidden;
 }
 .note-list-pane {
-    border-right: 1px solid var(--f-color-border);
+    border-inline: 1px solid var(--f-color-border);
     min-height: 0;
     max-width: 40%;
 }

@@ -102,7 +102,7 @@ const NotePanes = () => {
             alignItems="stretch"
             justifyContent="flex-start"
             bgToken="surface"
-            className="frame notes-frame">
+            className="notes-frame">
             {!focusMode && (
                 <Resize>
                     <MinimizeHeader>
